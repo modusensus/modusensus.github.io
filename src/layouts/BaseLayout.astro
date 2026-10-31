@@ -5,20 +5,32 @@ import Analytics from '@vercel/analytics/astro';
 import StatusWidget from '../components/StatusWidget.astro';
 // AgentWidget 暂时停用（见下方挂载处注释），组件与 /api/agent 均保留
 // import AgentWidget from '../components/AgentWidget.astro';
-import ReaderChip from '../components/ReaderChip.astro';
-import LoginModal from '../components/LoginModal.astro';
+// ReaderChip / LoginModal 随 Waline 评论系统一起下线（Giscus 登录在评论框内完成），组件保留备用
 
 interface Props {
   title?: string;
   description?: string;
+  /** og:image 路径（以 / 开头）；文章页传 cover，默认用头像 */
+  image?: string;
+  /** og:type：文章页传 article，其余默认 website */
+  type?: 'website' | 'article';
   activeNav?: 'home' | 'threshold' | 'lab' | 'archive' | 'fragments' | 'elsewhere' | 'guestbook' | 'colophon';
 }
+
+const SITE_NAME = 'MODUSENSUS';
+const DEFAULT_OG_IMAGE = '/images/profile-avatar.jpg';
 
 const {
   title = 'MODUSENSUS — Independent Digital Studio',
   description = '城市、数据与创造力的交汇处。Threshold Notes / Lab / Archive。',
+  image = DEFAULT_OG_IMAGE,
+  type = 'website',
   activeNav = 'home',
 } = Astro.props;
+
+// 社交分享卡片 / 搜索引擎收录：canonical 与 og:image 都必须是绝对地址
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+const imageURL = new URL(image, Astro.site);
 
 const navGroups = [
   [
@@ -49,6 +61,23 @@ const navGroups = [
   <title>{title}</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="alternate" type="application/rss+xml" title="MODUSENSUS" href="/rss.xml" />
+  <link rel="canonical" href={canonicalURL} />
+  <!-- 社交分享卡片：微信 / Telegram / Discord / X 等 按 OG 协议抓取 -->
+  <meta property="og:site_name" content={SITE_NAME} />
+  <meta property="og:type" content={type} />
+  <meta property="og:url" content={canonicalURL} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content={imageURL} />
+  <meta property="og:locale" content="zh_CN" />
+  <meta name="twitter:card" content={image === DEFAULT_OG_IMAGE ? 'summary' : 'summary_large_image'} />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={imageURL} />
+  <!-- 字体：preconnect 提前建连 + head 内并行发现（原 global.css @import 串行阻塞首屏） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;700;900&family=Space+Mono:wght@400;700&family=Caveat:wght@700&family=Noto+Sans+SC:wght@400;700;900&family=Noto+Serif+SC:wght@400;700;900&display=swap" />
   <ViewTransitions />
   <!-- 主题/强调色防闪烁：在首帧绘制前确定 data-theme 与 data-accent -->
   <script is:inline>
@@ -74,6 +103,18 @@ const navGroups = [
 
   <!-- ── 主题切换擦除层：切换时新主题背景上滑（→ dark）/ 下滑（→ light）盖过整页 ── -->
   <div class="theme-wipe" id="theme-wipe" aria-hidden="true"></div>
+
+  <!-- ── 全站背景微动效：封面同款涂鸦语言（星星/云/瞄准圈/音符/信封），低透明度漂浮；
+       fixed + z -1 = 纸底之上、正文之下，不随滚动，pointer-events 穿透，阅读无扰；
+       JS 视差轻移见底部脚本；移动端整体隐藏（底部导航区已拥挤） ── -->
+  <div class="ambient-doodles" id="ambient-doodles" aria-hidden="true">
+    <span class="ad ad-1"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 9.6L24 12l-9.6 2.4L12 24l-2.4-9.6L0 12l9.6-2.4z"/></svg></span>
+    <span class="ad ad-2"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M7 18a4 4 0 1 1 .6-7.96A5.5 5.5 0 0 1 18 10.5 3.5 3.5 0 0 1 17.5 18H7z" stroke-linejoin="round"/></svg></span>
+    <span class="ad ad-3"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span>
+    <span class="ad ad-4"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M6 19V6.5L17 3v13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="19" r="2.2"/><circle cx="17" cy="16" r="2.2"/><path d="M8.2 18.3L15.2 14.5" stroke-linecap="round"/></svg></span>
+    <span class="ad ad-5"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="5" width="19" height="14" rx="1"/><path d="M3 6l9 7 9-7"/></svg></span>
+    <span class="ad ad-6"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 2l16 8-7 2-2 7z"/></svg></span>
+  </div>
 
   <!-- ── 左侧导航：mix-blend-difference，深浅背景自动反色 ── -->
   <nav class="site-nav" aria-label="Main navigation">
@@ -180,9 +221,8 @@ const navGroups = [
        2026-09-04 暂时停用（功能开发中，首页公告已说明）；恢复时取消下行注释即可，后端 /api/agent 仍在 -->
   <!-- <AgentWidget /> -->
 
-  <!-- ── 右上角读者身份入口（Waline 登录状态） ── -->
-  <ReaderChip />
-  <LoginModal />
+  <!-- ── 右上角读者身份入口：随评论系统切换到 Giscus（GitHub 登录在评论框内完成）而移除，
+       ReaderChip / LoginModal 组件保留在仓库备用 ── -->
 
   <!-- ── 返回顶部：固定右下角，滚动超过约 1.5 视口高度后浮现（z 190：导航 200 之下，
        不与状态件 202 / 封面 205 抢层级；首页封面态锁滚动，按钮自然保持隐藏） ── -->
@@ -200,14 +240,102 @@ const navGroups = [
   </div>
 
   <script>
-    // ── Waline 浏览量统计（全局）：任何页面出现 .waline-pageview-count 元素都会被填充，
-    //    元素上的 data-path 指定计数路径；挂 astro:page-load 适配 ViewTransitions（首次加载与每次路由切换都触发） ──
-    import { pageviewCount } from '@waline/client/pageview';
-    import { serverURL } from '../config/waline.json';
+    // ── 浏览量统计（自建 /api/views + Upstash KV，替代 Waline pageview）──
+    // 挂 astro:page-load 适配 ViewTransitions（首次加载与每次路由切换都触发）。
+    // 当前页元素 POST 自增（每会话同一路径只计一次），列表页其他文章行只读批量 GET；
+    // 接口不可用（如本地开发无 KV）时计数静默保持隐藏，不显示破相的占位符。
+    function revealViewMeta() {
+      document.querySelectorAll('.views-meta[hidden]').forEach((el) => {
+        const counter = el.querySelector('.pageview-count');
+        if (!counter) return;
+        const filled = () => /^\d+$/.test((counter.textContent || '').trim());
+        if (filled()) { el.hidden = false; return; }
+        const obs = new MutationObserver(() => {
+          if (filled()) { el.hidden = false; obs.disconnect(); }
+        });
+        obs.observe(counter, { childList: true, characterData: true, subtree: true });
+      });
+    }
+
+    const normPath = (p) => (p || '').replace(/\/$/, '') || '/';
+    const VIEWED_PREFIX = 'modusensus_viewed:';
+
+    async function fetchCount(path, increment) {
+      if (!increment) {
+        const r = await fetch(`/api/views?paths=${encodeURIComponent(path)}`);
+        if (!r.ok) throw new Error('views unavailable');
+        const d = await r.json();
+        return d.views && typeof d.views[path] === 'number' ? d.views[path] : 0;
+      }
+      const r = await fetch('/api/views', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      if (!r.ok) throw new Error('views unavailable');
+      const d = await r.json();
+      return typeof d.views === 'number' ? d.views : 0;
+    }
+
+    async function loadViewCounts() {
+      const counters = [...document.querySelectorAll('.pageview-count[data-path]')];
+      if (!counters.length) return;
+      const here = normPath(location.pathname);
+      const current = counters.filter((el) => normPath(el.dataset.path) === here);
+      const foreign = counters.filter((el) => normPath(el.dataset.path) !== here);
+
+      // 当前页：自增（每会话一次）后取回计数
+      for (const el of current) {
+        const viewed = sessionStorage.getItem(VIEWED_PREFIX + here) === '1';
+        try {
+          const n = await fetchCount(here, !viewed);
+          el.textContent = String(n);
+          if (!viewed) { try { sessionStorage.setItem(VIEWED_PREFIX + here, '1'); } catch { /* ignore */ } }
+        } catch { /* API 不可用：保持隐藏 */ }
+      }
+
+      // 列表页其他文章行：只读批量取数（浏览列表不计入文章浏览量）
+      if (foreign.length) {
+        const paths = [...new Set(foreign.map((el) => normPath(el.dataset.path)))].slice(0, 40);
+        try {
+          const r = await fetch(`/api/views?paths=${encodeURIComponent(paths.join(','))}`);
+          if (!r.ok) throw new Error('views unavailable');
+          const d = await r.json();
+          const views = (d && d.views) || {};
+          foreign.forEach((el) => {
+            const n = views[normPath(el.dataset.path)];
+            if (typeof n === 'number') el.textContent = String(n);
+          });
+        } catch { /* 静默 */ }
+      }
+    }
 
     document.addEventListener('astro:page-load', () => {
-      pageviewCount({ serverURL, path: window.location.pathname });
+      revealViewMeta();
+      loadViewCounts();
     });
+
+    // ── 背景涂鸦视差：鼠标轻移带动 ambient 层反向漂 6-8px（仅精确指针 + 未开启减动效）；
+    //    ViewTransitions 切页会换掉 body 内容，astro:page-load 时重绑图层引用 ──
+    const finePointer = window.matchMedia('(pointer: fine)').matches;
+    const noReduce = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (finePointer && noReduce) {
+      let ambLayer = null;
+      let ambRaf = 0;
+      document.addEventListener('astro:page-load', () => {
+        ambLayer = document.getElementById('ambient-doodles');
+      });
+      document.addEventListener('mousemove', (e) => {
+        if (!ambLayer) return;
+        if (ambRaf) return;
+        ambRaf = requestAnimationFrame(() => {
+          ambRaf = 0;
+          const x = (e.clientX / window.innerWidth - 0.5) * -8;
+          const y = (e.clientY / window.innerHeight - 0.5) * -6;
+          ambLayer.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        });
+      }, { passive: true });
+    }
 
     // ── 主题切换：写 localStorage + 同步 giscus iframe 主题 ──
     function applyStoredTheme() {

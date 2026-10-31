@@ -1,0 +1,61 @@
+---
+// ── Giscus 评论区（GitHub Discussions 承载，无服务器零配额，替代 Waline）──
+// 配置：src/config/giscus.json（repo / repoId / category / categoryId）
+// 主题：public/giscus/modusensus-{light|dark}.css，挂载时按 data-theme 取对应版本；
+//       运行中切换主题由 BaseLayout 既有的 postMessage 逻辑实时同步（iframe.giscus-frame）。
+// 站点启用 <ViewTransitions />：打包脚本一次完整加载只执行一次，
+//       挂载挂 astro:page-load，切页后的新挂载点会被重新注入脚本。
+import giscusConfig from '../config/giscus.json';
+
+interface Props {
+  /** 讨论定位方式：pathname（每页一个讨论，默认）或 url */
+  mapping?: string;
+  /** 容器 aria-label */
+  label?: string;
+}
+const { mapping = 'pathname', label = '评论区' } = Astro.props;
+---
+
+<div class="giscus-shell">
+  <div
+    class="giscus"
+    data-giscus-mount
+    aria-label={label}
+    data-repo={giscusConfig.repo}
+    data-repo-id={giscusConfig.repoId}
+    data-category={giscusConfig.category}
+    data-category-id={giscusConfig.categoryId}
+    data-mapping={mapping}
+  ></div>
+</div>
+
+<script>
+  function mountGiscus() {
+    const mounts = document.querySelectorAll<HTMLElement>('[data-giscus-mount]:not([data-giscus-ready])');
+    for (const mount of mounts) {
+      // 同一 DOM 只挂载一次，防止重复注入（重复注入会渲染两套评论框）
+      mount.dataset.giscusReady = 'true';
+      const theme = document.documentElement.dataset.theme === 'dark'
+        ? `${location.origin}/giscus/modusensus-dark.css?v=1`
+        : `${location.origin}/giscus/modusensus-light.css?v=1`;
+      const s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.setAttribute('data-repo', mount.dataset.repo || '');
+      s.setAttribute('data-repo-id', mount.dataset.repoId || '');
+      s.setAttribute('data-category', mount.dataset.category || '');
+      s.setAttribute('data-category-id', mount.dataset.categoryId || '');
+      s.setAttribute('data-mapping', mount.dataset.mapping || 'pathname');
+      s.setAttribute('data-strict', '0');
+      s.setAttribute('data-reactions-enabled', '1');
+      s.setAttribute('data-emit-metadata', '0');
+      s.setAttribute('data-input-position', 'top');
+      s.setAttribute('data-theme', theme);
+      s.setAttribute('data-lang', 'zh-CN');
+      s.setAttribute('data-loading', 'lazy');
+      mount.appendChild(s);
+    }
+  }
+  document.addEventListener('astro:page-load', mountGiscus);
+</script>

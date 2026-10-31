@@ -36,7 +36,7 @@ function fmtShort(date: Date) {
         >
           <div class="tn-meta">
             <span>No. {post.data.issue || String(posts.length - idx).padStart(2, '0')}</span>
-            <span>{fmtShort(post.data.date)} · <span class="waline-pageview-count" data-path={`/blog/${post.slug}`}>–</span> VIEWS</span>
+            <span>{fmtShort(post.data.date)}<span class="views-meta" hidden> · <span class="pageview-count" data-path={`/blog/${post.slug}`}></span> VIEWS</span></span>
           </div>
           <div class="tn-title">{post.data.title}</div>
           {post.data.subtitle && <div class="tn-desc">{post.data.subtitle}</div>}

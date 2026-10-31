@@ -8,6 +8,18 @@ const sorted = allPosts.sort((a, b) => b.data.date.valueOf() - a.data.date.value
 
 const recent = sorted.slice(0, 3);
 
+// 最新一条碎片（右栏 LATEST SIGNAL 卡片）：给 FRAGMENTS 一个首页入口
+const accentColors: Record<string, string> = {
+  pink: 'var(--c-pink)',
+  blue: 'var(--c-blue)',
+  yellow: 'var(--c-yellow)',
+  green: 'var(--c-green)',
+  purple: 'var(--c-purple)',
+  red: 'var(--c-red)',
+};
+const latestFragment = (await getCollection('fragments', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())[0];
+
 // 站点统计（构建时统计）：文章数 + 正文字数（剥去代码块/行内代码/标记符号后计字符）
 const siteStats = allPosts.reduce(
   (acc, p) => {
@@ -263,10 +275,28 @@ function fmtYear(date: Date) {
             <span class="mono-label">05 — READERS' LETTERS</span>
             <span class="col-sub">读者来信</span>
           </div>
-          <p class="announce-text">来自文章评论与留言板的读者来信，点链接回到原文一起聊。</p>
-          <!-- 读者来信：Waline recent API 拉全站最新评论（文章评论 + 留言板），取不到/为空时保持隐藏 -->
-          <div class="rc-list rc-list--letters" id="home-latest-comments" hidden></div>
+          <p class="announce-text">文章评论与留言都存放在本站仓库的 GitHub Discussions，欢迎去对应文章下方或留言板聊聊。</p>
           <a class="col-more" href="/guestbook">SIGN THE BOOK →</a>
+        </div>
+
+        <!-- 06 最新片段：填补右栏留白，碎片页的首页入口（同一套心情色视觉语言） -->
+        <div class="rail-card signal-card" style={latestFragment ? `--fragment-accent: ${accentColors[latestFragment.data.color]}` : undefined}>
+          <div class="section-head">
+            <span class="mono-label">06 — LATEST SIGNAL</span>
+            <span class="col-sub">最新片段</span>
+          </div>
+          {latestFragment ? (
+            <a class="signal-link" href="/fragments">
+              <div class="signal-meta">
+                <span class="mono-meta">{String(latestFragment.data.date.getMonth() + 1).padStart(2, '0')}.{String(latestFragment.data.date.getDate()).padStart(2, '0')}</span>
+                {latestFragment.data.mood && <span class="signal-mood">{latestFragment.data.mood}</span>}
+              </div>
+              <p class="signal-body">{latestFragment.body.length > 96 ? `${latestFragment.body.slice(0, 96).trimEnd()}…` : latestFragment.body}</p>
+              <span class="col-more">ALL SIGNALS →</span>
+            </a>
+          ) : (
+            <p class="announce-text">还没有片段。</p>
+          )}
         </div>
       </aside>
 
@@ -476,6 +506,33 @@ function fmtYear(date: Date) {
 .tl-item:hover .tl-tag { color: var(--c-pink); }
 
 .rail-card { border-top: 2px solid var(--rule); padding-top: 16px; }
+/* 右栏两张卡片（05 来信 / 06 最新片段）之间的纵向间距 */
+.rail-card + .rail-card { margin-top: 44px; }
+
+/* 06 — LATEST SIGNAL：心情色节点 + 日期 + kaomoji + 片段摘录（同碎片页视觉语言） */
+.signal-card { --fragment-accent: var(--c-pink); }
+.signal-link { display: block; }
+.signal-meta {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 8px;
+}
+.signal-meta::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--fragment-accent); flex: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fragment-accent) 18%, transparent);
+}
+.signal-mood {
+  margin-left: auto;
+  font-size: 13px; font-weight: 700;
+  color: var(--fragment-accent);
+  transform: rotate(-2deg);
+}
+.signal-body {
+  font-family: var(--font-cn); font-size: 13.5px; line-height: 1.8;
+  color: var(--ink-soft);
+  transition: color 0.2s var(--ease-out);
+}
+.signal-link:hover .signal-body { color: var(--ink); }
 
 /* 03 — 公告：回形针夹着的明信片（整条横带，卡面微倾 + 顶边回形针） */
 .announce-band {
@@ -653,8 +710,6 @@ html.js .timeline.tl-draw::before { transform: scaleY(1); }
 
 <script>
 import gsap from 'gsap';
-import { serverURL } from '../config/waline.json';
-import { fetchRecentComments, renderRecentList } from '../lib/recent-comments';
 
 // ── 封面 ↔ 主页双态（模块级，跨路由切换存活）──
 let splashCleanup = null; // 当前封面态的事件清理器
@@ -775,17 +830,7 @@ revealEls.forEach(el => el.classList.add('rv'));
 document.querySelectorAll('.home-main .tl-item').forEach((el, i) => el.style.setProperty('--rv-delay', `${i * 90}ms`));
 document.querySelectorAll('.home-rail .rail-card').forEach((el, i) => el.style.setProperty('--rv-delay', `${i * 120}ms`));
 
-// ── 读者来信：全站最新评论（文章评论 + 留言板留言），失败/为空时保持隐藏 ──
-const latestEl = document.getElementById('home-latest-comments');
-if (latestEl) {
-  fetchRecentComments(serverURL, 3)
-    .then(items => {
-      if (!items.length) return;
-      renderRecentList(latestEl, items, { src: 'slug' });
-      latestEl.hidden = false;
-    })
-    .catch(() => { /* 接口不可用时保持隐藏 */ });
-}
+// ── 读者来信：随 Waline 评论系统下线，改为静态邀请卡（评论迁移到 Giscus / GitHub Discussions） ──
 
 const io = new IntersectionObserver((entries) => {
   for (const entry of entries) {
@@ -806,10 +851,11 @@ if (!reduce) {
   const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
   tl.from('.hero-avatar', { scale: 0, rotate: -30, duration: 0.7, ease: 'back.out(1.8)' }, 0.15)
     .from('.hero-script', { y: 24, opacity: 0, duration: 0.5 }, 0.35)
+    // 字母飞入位移收在 32px 内（< 图标行 40px 间距），避免中途穿过图标行造成「图标压字」
     .from('.hero-word span',
-      { y: 90, opacity: 0, rotate: () => gsap.utils.random(-14, 14), duration: 0.8, stagger: 0.055, ease: 'back.out(1.6)' },
+      { y: 32, opacity: 0, rotate: () => gsap.utils.random(-14, 14), duration: 0.8, stagger: 0.055, ease: 'back.out(1.6)' },
       0.5)
-    .from('.hero-icons a', { y: 16, opacity: 0, duration: 0.4, stagger: 0.06 }, 0.95)
+    .from('.hero-icons a', { y: 16, opacity: 0, duration: 0.4, stagger: 0.06 }, 1.1)
     .from('.doodle', { opacity: 0, duration: 0.5, stagger: 0.07 }, 1.15)
     .from('.hero-foot', { opacity: 0, y: 12, duration: 0.5 }, 1.35);
 

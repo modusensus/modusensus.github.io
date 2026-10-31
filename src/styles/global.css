@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;900&family=Space+Mono:wght@400;700&family=Caveat:wght@700&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@400;600;700;900&display=swap');
+/* 字体由 BaseLayout <head> 加载（preconnect + stylesheet，并砍掉了未使用的 500/600 字重）；
+   不在 CSS 里 @import：那会串行阻塞首屏渲染 */
 
 /* ═══════════════════════════════════════════════════════════
    MODUSENSUS V3 — Dark Doodle Hero × Light Editorial
@@ -79,7 +80,8 @@ body {
 }
 
 /* ── 全站纸张颗粒：固定噪点层铺满视口（含封面与弹层），杂志纸质感；
-      不用混合模式、纯低透明度叠加，性能无损 ── */
+      不用混合模式、纯低透明度叠加，性能无损；
+      noise-drift 让纸纹 90s 缓漂一轮（240px 正好一个贴图周期，无缝循环）── */
 body::after {
   content: '';
   position: fixed; inset: 0; z-index: 9600;
@@ -87,12 +89,44 @@ body::after {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   background-size: 240px 240px;
   opacity: 0.045;
+  animation: noise-drift 90s linear infinite;
 }
+@keyframes noise-drift { to { background-position: 240px 240px; } }
 :root[data-theme='dark'] body::after { opacity: 0.06; }
 @media print { body::after { display: none; } }
+
+/* ── 全站背景微动效（ambient doodles）：封面涂鸦的低透明度版本 ──
+   fixed + z -1：铺在纸底之上、所有正文之下（body 背景传播为画布底色，
+   负 z 元素画在其上、内容之下），fixed 不随滚动，如同随身携带的纸面小宇宙。
+   涂鸦只出现在视口边缘（左侧避开 176px 导航栏，防止 mix-blend-difference 反色干扰） */
+.ambient-doodles {
+  position: fixed; inset: 0; z-index: -1;
+  pointer-events: none;
+  color: var(--ink);
+  opacity: 0.055;
+  transition: opacity 0.4s;
+  will-change: transform;
+}
+:root[data-theme='dark'] .ambient-doodles { opacity: 0.1; }
+.ad { position: absolute; display: block; animation: ad-float 9s ease-in-out infinite; }
+.ad svg { display: block; }
+.ad-1 { top: 11%; left: max(200px, 16vw); rotate: -8deg; }
+.ad-2 { top: 19%; right: 6%; rotate: 6deg; animation-duration: 11s; animation-delay: -2.2s; }
+.ad-3 { top: 47%; left: max(210px, 17vw); rotate: 0deg; animation-duration: 10s; animation-delay: -4.1s; }
+.ad-4 { bottom: 23%; right: 9%; rotate: -5deg; animation-duration: 8.5s; animation-delay: -1.3s; }
+.ad-5 { bottom: 13%; left: max(200px, 15vw); rotate: 4deg; animation-duration: 12s; animation-delay: -5.5s; }
+.ad-6 { top: 64%; right: 4%; rotate: 10deg; animation-duration: 9.5s; animation-delay: -3.4s; }
+@keyframes ad-float {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -9px; }
+}
+/* 移动端：底部悬浮导航已占位，背景涂鸦整体让位 */
+@media (max-width: 899px) {
+  .ambient-doodles { display: none; }
+}
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 ::selection { background: var(--c-pink); color: var(--hero-fg); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
@@ -667,10 +701,12 @@ a.col-head:hover { text-decoration: underline; text-underline-offset: 4px; }
 }
 .community-setup-link:hover { color: var(--c-pink); border-color: var(--c-pink); }
 
+/* ═══ Giscus 评论区容器（留言板 / 文章页 / elsewhere）──
+   iframe 高度由 giscus 自适应；配色走 public/giscus/ 自定义主题 CSS，
+   主题切换时由 BaseLayout postMessage 实时同步 ═══ */
 .giscus-shell { margin-top: 48px; min-height: 180px; }
 .giscus { width: 100%; }
 .giscus-frame { max-width: 100%; }
-.waline-shell { margin-top: 48px; min-height: 180px; }
 
 /* Lab 子页面：返回链接 + 分组容器 */
 .back-link {
@@ -1278,167 +1314,3 @@ html.lightbox-open { overflow: hidden; }
   color: rgba(245, 241, 232, 0.55);
 }
 
-/* ═══ Waline 评论组件主题覆盖（全站生效：留言板 + 文章页评论区） ──
-   纸/墨/强调色，贴合站点设计 token（强调色随侧边栏调色板切换）；
-   用 :root:root / :root[data-theme='dark']:root 抬高特异性，
-   压过 Waline 自带的 :root 默认值和运行时注入的暗色变量块 ═══ */
-:root:root {
-  --waline-font-size: 15.5px;
-  --waline-white: #ffffff;
-  --waline-light-grey: #6e6e6b;
-  --waline-dark-grey: #4a4a46;
-  --waline-theme-color: var(--c-pink);
-  --waline-active-color: var(--c-accent-deep);
-  --waline-color: #221e18;
-  --waline-bg-color: #f2ede2;
-  --waline-bg-color-light: #e9e4d7;
-  --waline-bg-color-hover: #e0dbcd;
-  --waline-border-color: #c9c2b1;
-  --waline-disable-bg-color: #e9e4d7;
-  --waline-disable-color: #8f887b;
-  --waline-code-bg-color: #211e19;
-  --waline-bq-color: #e0dbcd;
-  --waline-badge-color: var(--c-pink);
-  --waline-info-bg-color: #e9e4d7;
-  --waline-info-color: #6e6e6b;
-}
-:root[data-theme='dark']:root {
-  --waline-white: #ffffff;
-  --waline-light-grey: #98988f;
-  --waline-dark-grey: #c9c9c0;
-  --waline-theme-color: var(--c-pink);
-  --waline-active-color: var(--c-accent-bright);
-  --waline-color: #ede8dc;
-  --waline-bg-color: #24211c;
-  --waline-bg-color-light: #2c2922;
-  --waline-bg-color-hover: #332f27;
-  --waline-border-color: #3e3a30;
-  --waline-disable-bg-color: #2c2922;
-  --waline-disable-color: #7a756a;
-  --waline-code-bg-color: #15130f;
-  --waline-bq-color: #332f27;
-  --waline-badge-color: var(--c-pink);
-  --waline-info-bg-color: #2c2922;
-  --waline-info-color: #98988f;
-}
-.waline {
-  width: 100%;
-  font-family: var(--font-cn);
-}
-
-/* ═══ 全站最新留言流（Waline recent API；主页 03 卡片 + 留言板复用，
-   内容由 JS 生成，故样式放全局而非页面 scoped） ═══ */
-.rc-list { display: flex; flex-direction: column; }
-.rc-row {
-  display: flex; align-items: flex-start; gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--rule-soft);
-}
-.rc-row:last-child { border-bottom: none; }
-.rc-avatar {
-  width: 32px; height: 32px; border-radius: 50%;
-  border: 1px solid var(--rule-soft); object-fit: cover; flex: none;
-  background: var(--paper-raise);
-}
-.rc-main { flex: 1; min-width: 0; }
-.rc-head { display: flex; align-items: baseline; gap: 10px; }
-.rc-nick {
-  font-family: var(--font-grot); font-weight: 700; font-size: 13px;
-  color: var(--ink);
-}
-.rc-time {
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em;
-  color: var(--muted); text-transform: uppercase;
-}
-.rc-src {
-  margin-left: auto;
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em;
-  color: var(--muted); text-decoration: none; white-space: nowrap;
-  transition: color 0.2s;
-}
-.rc-src:hover { color: var(--c-pink); }
-.rc-text {
-  margin-top: 5px;
-  font-family: var(--font-cn); font-size: 13.5px; line-height: 1.7;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
-}
-/* 主页「读者来信」卡片内的紧凑版：显示文章 slug 链接 */
-.rc-list--letters .rc-row { padding: 10px 0; }
-.rc-list--letters .rc-avatar { width: 24px; height: 24px; }
-.rc-list--letters .rc-src { color: var(--c-pink); }
-.rc-list--letters .rc-text {
-  font-size: 12.5px;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* ═══ 留言板便签墙（与 FRAGMENTS 便签同一套视觉语言：纸片 + 纸胶带 + 折角 + 微歪斜） ═══ */
-.gb-note-wall { columns: 2; column-gap: 24px; }
-.gb-note {
-  position: relative;
-  break-inside: avoid;
-  margin: 0 0 24px;
-  background: var(--paper-raise);
-  border: 1px solid var(--rule-soft);
-  border-radius: 3px;
-  padding: 30px 22px 20px;
-  box-shadow: 0 6px 14px rgba(26, 26, 26, 0.07);
-  transform: rotate(-1deg);
-  transition: transform 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
-}
-.gb-note:nth-child(even) { transform: rotate(0.8deg); }
-.gb-note:hover {
-  transform: rotate(0) translateY(-3px);
-  box-shadow: 0 12px 26px rgba(26, 26, 26, 0.12);
-}
-/* 右下角折角 */
-.gb-note::after {
-  content: '';
-  position: absolute; right: 0; bottom: 0;
-  width: 18px; height: 18px;
-  background: linear-gradient(135deg, rgba(26, 26, 26, 0.14) 0 50%, var(--paper) 50% 100%);
-}
-.gb-note-tape {
-  position: absolute; top: -10px; left: 50%;
-  width: 84px; height: 20px;
-  transform: translateX(-50%) rotate(-2.5deg);
-  background: var(--note-accent, var(--c-pink));
-  opacity: 0.4;
-}
-.gb-note:nth-child(even) .gb-note-tape { transform: translateX(-50%) rotate(2deg); }
-.gb-note-meta {
-  display: flex; align-items: center; gap: 8px;
-  margin-bottom: 10px;
-}
-.gb-note-avatar {
-  width: 20px; height: 20px; border-radius: 50%;
-  border: 1px solid var(--rule-soft); object-fit: cover; flex: none;
-  background: var(--paper);
-}
-.gb-note-nick {
-  font-family: var(--font-grot); font-weight: 700; font-size: 12.5px;
-  color: var(--ink);
-}
-.gb-note-time {
-  margin-left: auto;
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em;
-  color: var(--muted); text-transform: uppercase;
-}
-.gb-note-text {
-  font-family: var(--font-cn); font-size: 14px; line-height: 1.8;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.gb-note-src {
-  display: inline-block; margin-top: 10px;
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em;
-  color: var(--muted); text-decoration: none;
-  transition: color 0.2s;
-}
-.gb-note-src:hover { color: var(--c-pink); }
-@media (max-width: 640px) {
-  .gb-note-wall { columns: 1; }
-  .gb-note { padding: 26px 18px 18px; transform: rotate(-0.6deg); }
-  .gb-note:nth-child(even) { transform: rotate(0.6deg); }
-}

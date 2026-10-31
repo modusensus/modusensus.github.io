@@ -1,6 +1,10 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import Giscus from '../../components/Giscus.astro';
 import { getCollection } from 'astro:content';
+import fs from 'node:fs';
+import path from 'node:path';
+import { imageSize } from 'image-size';
 
 export async function getStaticPaths() {
   const posts = await getCollection('blog');
@@ -12,6 +16,15 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props;
 const { Content, headings } = await post.render();
+
+// 封面图尺寸：构建时量出，给 <img> 注入 width/height 防 CLS（SVG 无固定尺寸时静默跳过）
+let coverDims = null;
+if (post.data.cover) {
+  try {
+    const p = path.join(process.cwd(), 'public', decodeURIComponent(post.data.cover));
+    coverDims = imageSize(fs.readFileSync(p));
+  } catch { /* 尺寸拿不到就跳过 */ }
+}
 
 // 概要（TL;DR）：优先 frontmatter abstract，否则回落到 excerpt
 const abstract = post.data.abstract || post.data.excerpt;
@@ -48,6 +61,8 @@ const tocItems = headings.filter(h => h.depth === 2);
 <BaseLayout
   title={`${post.data.title} — MODUSENSUS`}
   description={post.data.subtitle || post.data.excerpt}
+  image={post.data.cover}
+  type="article"
   activeNav={activeNavMap[post.data.module]}
 >
   <article class="container">
@@ -61,7 +76,7 @@ const tocItems = headings.filter(h => h.depth === 2);
         <div class="art-meta-line">
           <span class="mono-meta">{fmtLong(post.data.date)}</span>
           {post.data.readingTime && <span class="mono-meta">{post.data.readingTime} MIN READ</span>}
-          <span class="mono-meta"><span class="waline-pageview-count" data-path={`/blog/${post.slug}`}>–</span> VIEWS</span>
+          <span class="mono-meta views-meta" hidden><span class="pageview-count" data-path={`/blog/${post.slug}`}></span> VIEWS</span>
         </div>
         {post.data.tags && post.data.tags.length > 0 && (
           <div class="art-tags">
@@ -79,7 +94,7 @@ const tocItems = headings.filter(h => h.depth === 2);
 
       {post.data.cover && (
         <figure class="art-cover">
-          <img src={post.data.cover} alt={post.data.title} loading="eager" />
+          <img src={post.data.cover} alt={post.data.title} width={coverDims?.width} height={coverDims?.height} loading="eager" />
           <figcaption class="mono-meta">COVER · {post.data.category ?? 'IMAGE'}</figcaption>
         </figure>
       )}
@@ -110,7 +125,7 @@ const tocItems = headings.filter(h => h.depth === 2);
 
       <div class="comments">
         <div class="mono-label comments-label">COMMENTS · 说点什么</div>
-        <div class="waline" data-waline-path={`/blog/${post.slug}`} aria-label="文章评论"></div>
+        <Giscus label="文章评论" />
       </div>
     </div>
 
@@ -153,6 +168,19 @@ const tocItems = headings.filter(h => h.depth === 2);
 </BaseLayout>
 
 <script data-astro-rerun>
+  // ── 标题去重兜底：若正文首个元素是 H1 且文字与页头 art-title 相同（写作时误把标题写进正文），
+  //    移除之，避免页面出现两遍大标题。已有文章已在 MDX 源头清除，此处只防未来新文 ──
+  (function dedupeTitle() {
+    var prose = document.querySelector('.prose');
+    var artTitle = document.querySelector('.art-title');
+    if (!prose || !artTitle) return;
+    var first = prose.firstElementChild;
+    if (first && first.tagName === 'H1' &&
+        first.textContent.replace(/\s+/g, '') === artTitle.textContent.replace(/\s+/g, '')) {
+      first.remove();
+    }
+  })();
+
   // ── 代码块增强：给 .prose 内每个 <pre> 套一层 .code-wrap（position:relative），
   //    右上角放复制按钮。按钮锚定包装层而非 pre 本身，代码横向滚动时不跟着移出视野。
   //    data-astro-rerun：路由切换后脚本随新 DOM 重新执行，正文每次到达文章页都会被包装；
@@ -240,6 +268,8 @@ const tocItems = headings.filter(h => h.depth === 2);
 
     var renderLike = function () {
       countEl.textContent = String(count);
+      // 服务端不可用（本地开发 / 接口故障）时隐藏数字，避免"0 赞"让人误以为没人点过
+      countEl.style.display = serverLive ? '' : 'none';
       likeBtn.classList.toggle('liked', state.liked);
     };
 
@@ -325,7 +355,7 @@ const tocItems = headings.filter(h => h.depth === 2);
   }
 </script>
 
-<!-- Waline 浏览量统计脚本已上移到 BaseLayout（全局一份，避免双份导致重复计数） -->
+<!-- 浏览量统计脚本在 BaseLayout（全局一份）；评论区挂载逻辑内聚在 Giscus.astro -->
 
 <style>
 .comments {
@@ -336,50 +366,5 @@ const tocItems = headings.filter(h => h.depth === 2);
 .comments-label { color: var(--ink); margin-bottom: 30px; }
 </style>
 
-<script>
-  // ── 文章页 Waline 评论区（主题覆盖在 global.css，与留言板同一套）；
-  //    data-waline-path 与页首浏览量的 data-path 保持一致（/blog/slug）。
-  //    右上角读者入口弹窗登录成功后会广播 modusensus:waline-user，
-  //    这里销毁重建评论框以读取最新登录态 ──
-  import { init } from '@waline/client';
-  import '@waline/client/style';
-  import { serverURL } from '../../config/waline.json';
-
-  let walineInstance = null;
-
-  function mountComments() {
-    if (walineInstance) {
-      try { walineInstance.destroy(); } catch { /* 已销毁 */ }
-      walineInstance = null;
-      // destroy 会清空 .waline 内部 DOM；若不清除挂载标志，下次 mount 会被
-      // dataset.walineMounted 挡住而跳过重新 init，评论区就永久空白（登录后必现）
-      const prev = document.querySelector('.waline[data-waline-path]');
-      if (prev) delete prev.dataset.walineMounted;
-    }
-    const mount = document.querySelector('.waline[data-waline-path]');
-    if (!mount) return;
-    // 防御：挂载标志若是别的页面脚本留下的（挂载路径与当前页不符），清掉重新挂，
-    // 避免文章评论区被错误初始化成其他路径（如留言板的 /guestbook）
-    const mountPath = (mount.dataset.walinePath || '').replace(/\/$/, '');
-    if (mount.dataset.walineMounted && mountPath && mountPath !== location.pathname.replace(/\/$/, '')) {
-      delete mount.dataset.walineMounted;
-    }
-    if (mount.dataset.walineMounted) return;
-    mount.dataset.walineMounted = 'true'; // 同一 DOM 只挂载一次，防止重复 init
-    walineInstance = init({
-      el: mount,
-      serverURL,
-      lang: 'zh-CN',
-      // 传 CSS 选择器而非 'auto'：跟随站点 data-theme 切换，主题按钮点击即时生效
-      dark: ":root[data-theme='dark']",
-      meta: ['nick', 'mail', 'link'],
-      requiredMeta: ['nick', 'mail'],
-      search: false,
-      pageSize: 10,
-      path: mount.dataset.walinePath,
-    });
-  }
-
-  document.addEventListener('modusensus:waline-user', mountComments);
-  document.addEventListener('astro:page-load', mountComments);
-</script>
+<!-- 评论区已切换为 Giscus（GitHub Discussions），挂载逻辑内聚在 Giscus.astro；
+     主题实时同步复用 BaseLayout 的主题切换 postMessage 逻辑 -->

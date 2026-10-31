@@ -40,7 +40,7 @@ const years = [...new Set(posts.map(p => p.data.date.getFullYear()))].sort((a, b
             >
               <div class="ar-meta">
                 <span>{sectionNames[post.data.module]}{post.data.issue ? ` · NO.${post.data.issue}` : ''}</span>
-                <span>{fmtYear(post.data.date)} · <span class="waline-pageview-count" data-path={`/blog/${post.slug}`}>–</span> VIEWS</span>
+                <span>{fmtYear(post.data.date)}<span class="views-meta" hidden> · <span class="pageview-count" data-path={`/blog/${post.slug}`}></span> VIEWS</span></span>
               </div>
               <div class="ar-title">{post.data.title}</div>
               {(post.data.subtitle || post.data.excerpt) && (
